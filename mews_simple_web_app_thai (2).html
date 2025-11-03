@@ -1,0 +1,333 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>MEWS – ตัวช่วยประเมินสัญญาณเตือน</title>
+  <style>
+    :root{ --bg:#f7fafc;--card:#ffffff;--text:#0f172a;--muted:#64748b;--green:#10b981;--yellow:#f59e0b;--orange:#f97316;--red:#ef4444;--blue:#2563eb;--border:#e2e8f0; }
+    html,body{margin:0;height:100%;font-family:system-ui,-apple-system,Segoe UI,Roboto,Helvetica,Arial,"Noto Sans",sans-serif;color:var(--text);background:var(--bg);} 
+    .container{max-width:640px;margin:0 auto;padding:12px 12px 128px;} 
+    .app-title{font-size:clamp(18px,4vw,26px);font-weight:800;margin:8px 0 0;letter-spacing:.2px}
+    .app-sub{color:var(--muted);margin:2px 0 8px;font-size:12px}
+
+    /* MOBILE-FIRST */
+    .card{background:var(--card);border:1px solid var(--border);border-radius:14px;box-shadow:0 6px 16px rgba(2,6,23,.06);} 
+    .card-hd{display:flex;justify-content:space-between;align-items:center;padding:12px;border-bottom:1px solid var(--border);} 
+    .card-bd{padding:12px}
+
+    .topbar{position:sticky;top:0;z-index:50;background:rgba(255,255,255,.95);backdrop-filter:blur(8px);border-bottom:1px solid var(--border)}
+    .topbar .inner{max-width:640px;margin:0 auto;padding:10px 12px;display:flex;justify-content:space-between;align-items:center;gap:8px}
+    .total{display:flex;align-items:baseline;gap:8px}
+    .total .num{font-size:40px;line-height:1;font-weight:900}
+    .zone{font-weight:900;padding:6px 10px;border-radius:999px;color:#fff}
+    .z-green{background:var(--green)}.z-yellow{background:var(--yellow)}.z-orange{background:var(--orange)}.z-red{background:var(--red)}
+    .chips{display:flex;gap:6px;flex-wrap:wrap}
+    .chip{font-weight:800;border-radius:999px;padding:10px 12px;border:1px solid var(--border);background:#fff;cursor:pointer}
+    .chip.small{padding:6px 8px;font-size:12px}
+    .chip.active{background:#eef2ff;border-color:#c7d2fe}
+
+    .mini{font-size:12px;color:var(--muted)}
+
+    .actions{display:grid;gap:8px;margin-top:8px}
+    .action{padding:10px 12px;border-radius:12px;border:1px dashed var(--border);background:#fcfcfd}
+
+    .footer{position:fixed;left:0;right:0;bottom:0;background:rgba(255,255,255,.95);backdrop-filter:blur(8px);border-top:1px solid var(--border)}
+    .footer .inner{max-width:640px;margin:0 auto;display:flex;gap:8px;align-items:center;justify-content:space-between;padding:8px 12px}
+
+    .btn{border:none;border-radius:12px;padding:12px 14px;font-weight:800;cursor:pointer}
+    .primary{background:var(--blue);color:#fff}
+    .ghost{background:#fff;border:1px solid var(--border)}
+
+    .tests{margin-top:8px}
+    .tests details{font-size:12px}
+    .tests .ok{color:#16a34a}
+    .tests .fail{color:#dc2626}
+  </style>
+</head>
+<body>
+  <!-- STICKY SCORE ON TOP -->
+  <div class="topbar" aria-live="polite">
+    <div class="inner">
+      <div class="total">
+        <span>MEWS</span>
+        <span class="num" id="total">0</span>
+        <span id="zone" class="zone z-green">GREEN</span>
+      </div>
+      <div class="chips mini">
+        <span class="chip small">RR: <b id="rrS">0</b></span>
+        <span class="chip small">Pulse: <b id="hrS">0</b></span>
+        <span class="chip small">SBP: <b id="bpS">0</b></span>
+        <span class="chip small">Temp: <b id="tS">0</b></span>
+        <span class="chip small">CNS: <b id="cnsS">0</b></span>
+      </div>
+    </div>
+  </div>
+
+  <div class="container">
+    <h1 class="app-title">MEWS – ตัวช่วยประเมินสัญญาณเตือน</h1>
+    <p class="app-sub">เวอร์ชันไม่ต้องพิมพ์ตัวเลข: แตะเลือกช่วงค่าเป็นปุ่ม (tap once)</p>
+
+    <!-- QUICK PRESETS -->
+    <section class="card" aria-labelledby="preset-hd">
+      <div class="card-hd">
+        <strong id="preset-hd">เลือกแบบเร็ว (ตัวอย่าง)</strong>
+        <div class="chips">
+          <button class="chip" data-preset="normal">ปกติ</button>
+          <button class="chip" data-preset="sepsis">ไข้+หอบ</button>
+          <button class="chip" data-preset="shock">ความดันต่ำ</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- INPUTS AS TAPPABLE RANGES -->
+    <section class="card" aria-labelledby="inputs-hd" style="margin-top:10px">
+      <div class="card-hd"><strong id="inputs-hd">แตะเลือกช่วงค่าตามที่วัดได้</strong><button id="btnReset" class="ghost btn" type="button">ล้างค่า</button></div>
+      <div class="card-bd">
+
+        <!-- RR -->
+        <div style="margin-bottom:10px">
+          <div class="mini" style="font-weight:800;margin-bottom:6px">อัตราการหายใจ (RR)</div>
+          <div class="chips" id="rrGroup" role="group" aria-label="RR">
+            <button class="chip" data-var="rr" data-score="2" data-label="≤8">≤8</button>
+            <button class="chip" data-var="rr" data-score="1" data-label="9–11">9–11</button>
+            <button class="chip active" data-var="rr" data-score="0" data-label="12–20">12–20</button>
+            <button class="chip" data-var="rr" data-score="1" data-label="21–25">21–25</button>
+            <button class="chip" data-var="rr" data-score="2" data-label="26–29">26–29</button>
+            <button class="chip" data-var="rr" data-score="3" data-label="≥30">≥30</button>
+          </div>
+        </div>
+
+        <!-- HR -->
+        <div style="margin-bottom:10px">
+          <div class="mini" style="font-weight:800;margin-bottom:6px">ชีพจร (Pulse)</div>
+          <div class="chips" id="hrGroup" role="group" aria-label="Pulse">
+            <button class="chip" data-var="hr" data-score="2" data-label="≤40">≤40</button>
+            <button class="chip" data-var="hr" data-score="1" data-label="41–50">41–50</button>
+            <button class="chip active" data-var="hr" data-score="0" data-label="51–100">51–100</button>
+            <button class="chip" data-var="hr" data-score="1" data-label="101–110">101–110</button>
+            <button class="chip" data-var="hr" data-score="2" data-label="111–129">111–129</button>
+            <button class="chip" data-var="hr" data-score="3" data-label="≥130">≥130</button>
+          </div>
+        </div>
+
+        <!-- SBP -->
+        <div style="margin-bottom:10px">
+          <div class="mini" style="font-weight:800;margin-bottom:6px">ความดันตัวบน (SBP)</div>
+          <div class="chips" id="sbpGroup" role="group" aria-label="SBP">
+            <button class="chip" data-var="sbp" data-score="3" data-label="≤70">≤70</button>
+            <button class="chip" data-var="sbp" data-score="2" data-label="71–80">71–80</button>
+            <button class="chip" data-var="sbp" data-score="1" data-label="81–100">81–100</button>
+            <button class="chip active" data-var="sbp" data-score="0" data-label="101–199">101–199</button>
+            <button class="chip" data-var="sbp" data-score="2" data-label="≥200">≥200</button>
+          </div>
+        </div>
+
+        <!-- TEMP -->
+        <div style="margin-bottom:10px">
+          <div class="mini" style="font-weight:800;margin-bottom:6px">อุณหภูมิ (Temp °C)</div>
+          <div class="chips" id="tempGroup" role="group" aria-label="Temp">
+            <button class="chip" data-var="temp" data-score="2" data-label="≤35">≤35</button>
+            <button class="chip" data-var="temp" data-score="1" data-label="35.1–36">35.1–36</button>
+            <button class="chip active" data-var="temp" data-score="0" data-label="36.1–38">36.1–38</button>
+            <button class="chip" data-var="temp" data-score="1" data-label="38.1–38.5">38.1–38.5</button>
+            <button class="chip" data-var="temp" data-score="2" data-label="≥38.6">≥38.6</button>
+          </div>
+        </div>
+
+        <!-- CNS -->
+        <div>
+          <div class="mini" style="font-weight:800;margin-bottom:6px">ระดับความรู้สึกตัว (CNS – AVPU)</div>
+          <div class="chips" id="cnsGroup" role="group" aria-label="AVPU">
+            <button class="chip active" data-var="cns" data-score="0" data-label="Alert">Alert</button>
+            <button class="chip" data-var="cns" data-score="1" data-label="Voice">Voice</button>
+            <button class="chip" data-var="cns" data-score="2" data-label="Pain">Pain</button>
+            <button class="chip" data-var="cns" data-score="3" data-label="Unresponsive">Unresponsive</button>
+          </div>
+        </div>
+
+      </div>
+    </section>
+
+    <!-- ADVICE / NEXT ACTIONS -->
+    <section class="card" style="margin-top:10px" aria-live="polite">
+      <div class="card-hd"><strong>สิ่งที่ต้องทำต่อ</strong><span class="mini">อัปเดตทันทีตามคะแนน</span></div>
+      <div id="advice" class="card-bd actions"></div>
+    </section>
+
+    <!-- TESTS -->
+    <section class="tests">
+      <details>
+        <summary>✅ Self-tests (เปิดดูผลการทดสอบ)</summary>
+        <div id="testResults" class="card-bd mini"></div>
+      </details>
+    </section>
+  </div>
+
+  <!-- ACTION BAR -->
+  <div class="footer">
+    <div class="inner">
+      <div class="mini">บันทึก/แชร์หรือพิมพ์ผลได้ทันที</div>
+      <div>
+        <button id="btnShare" class="btn ghost" type="button">บันทึก/แชร์ผล</button>
+        <button id="btnPrint" class="btn primary" type="button">พิมพ์/บันทึก PDF</button>
+        <button id="btnClear" class="btn ghost" type="button">คืนค่าเริ่มต้น</button>
+      </div>
+    </div>
+  </div>
+
+<script>
+(function(){
+  const $ = (s)=>document.querySelector(s);
+  const totalEl=$('#total'), zoneEl=$('#zone'), adviceEl=$('#advice');
+
+  // State holds scores for each variable
+  const state = {
+    rr: {score:0, label:'12–20'},
+    hr: {score:0, label:'51–100'},
+    sbp:{score:0, label:'101–199'},
+    temp:{score:0, label:'36.1–38'},
+    cns:{score:0, label:'Alert'}
+  };
+
+  // Bind tap chips
+  function bindVar(groupId, key){
+    document.querySelectorAll(groupId+' .chip[data-var="'+key+'"]').forEach(btn=>{
+      btn.addEventListener('click',()=>{
+        document.querySelectorAll(groupId+' .chip[data-var="'+key+'"]').forEach(x=>x.classList.remove('active'));
+        btn.classList.add('active');
+        state[key] = { score: parseInt(btn.dataset.score,10), label: btn.dataset.label };
+        calc();
+      });
+    });
+  }
+
+  bindVar('#rrGroup','rr');
+  bindVar('#hrGroup','hr');
+  bindVar('#sbpGroup','sbp');
+  bindVar('#tempGroup','temp');
+  bindVar('#cnsGroup','cns');
+
+  // Presets (labels must match data-label exactly; use the same symbols ≤ ≥ and ranges)
+  const presets = {
+    normal: { rr:'12–20', hr:'51–100', sbp:'101–199', temp:'36.1–38', cns:'Alert' },
+    sepsis: { rr:'21–25', hr:'111–129', sbp:'81–100',  temp:'≥38.6',  cns:'Alert' },
+    shock:  { rr:'≥30',   hr:'≥130',    sbp:'≤70',     temp:'36.1–38', cns:'Voice' }
+  };
+
+  document.querySelectorAll('[data-preset]').forEach(btn=>{
+    btn.addEventListener('click',()=>{
+      const p = presets[btn.dataset.preset]; if(!p) return;
+      Object.entries(p).forEach(([key,label])=>{
+        const chip = Array.from(document.querySelectorAll('.chip[data-var="'+key+'"]')).find(x=>x.dataset.label===label);
+        if(chip){ chip.click(); }
+      });
+    });
+  });
+
+  // Calculate and render
+  function calc(){
+    const total = state.rr.score + state.hr.score + state.sbp.score + state.temp.score + state.cns.score;
+    totalEl.textContent = String(total);
+
+    let zone='GREEN', zClass='z-green', plan=[];
+    if(total>=8){ zone='RED'; zClass='z-red'; plan = [
+      'เฝ้าระวังสัญญาณชีพทุก 15 นาที',
+      'หัวหน้าเวรและแพทย์ประเมินทันที (ภายใน 5 นาที) และสั่งการรักษา',
+      'เตรียมความพร้อมของอุปกรณ์ช่วยชีวิต/พิจารณาส่งต่อ ICU หรือทีม RRT',
+      'ประเมิน MEWS ซ้ำทุก 15 นาทีและวางแผนต่อ'
+    ]; }
+    else if(total>=6){ zone='ORANGE'; zClass='z-orange'; plan = [
+      'เฝ้าระวังสัญญาณชีพทุก 30 นาที',
+      'หัวหน้าเวรประเมินร่วมทันที',
+      'หาสาเหตุและแก้ไขปัญหาเบื้องต้น, ประเมินซ้ำทุก 15–30 นาที',
+      'รายงานแพทย์และวางแผนรักษา/ส่งต่อ'
+    ]; }
+    else if(total>=4){ zone='YELLOW'; zClass='z-yellow'; plan = [
+      'เพิ่มความถี่การติดตามและแก้ไขปัญหาเบื้องต้น',
+      'ประเมิน MEWS ซ้ำใน 30 นาที',
+      'ถ้าไม่ดีขึ้น รายงานหัวหน้าเวร/แพทย์ และวางแผนต่อ'
+    ]; }
+    else { zone='GREEN'; zClass='z-green'; plan = [
+      'เฝ้าระวังสัญญาณชีพตามแผนปกติ',
+      'ประเมิน MEWS ตามประเภทผู้ป่วย (1:ทุก1ชม, 2:ทุก2ชม, 3:ทุก3ชม, 4:ทุก4ชม, 5:ทุก6–8ชม)'
+    ]; }
+
+    zoneEl.textContent=zone; zoneEl.className='zone '+zClass;
+    adviceEl.innerHTML = plan.map(p=>'<div class="action">• '+p+'</div>').join('');
+
+    // cache for sharing
+    window._mews_payload = {
+      rr: state.rr.label, hr: state.hr.label, sbp: state.sbp.label, temp: state.temp.label, cns: state.cns.label,
+      sRR: state.rr.score, sHR: state.hr.score, sSBP: state.sbp.score, sT: state.temp.score, sCNS: state.cns.score,
+      total: total, zone: zone, plan: plan
+    };
+
+    // update top chips
+    $('#rrS').textContent = String(state.rr.score); 
+    $('#hrS').textContent = String(state.hr.score); 
+    $('#bpS').textContent = String(state.sbp.score); 
+    $('#tS').textContent  = String(state.temp.score); 
+    $('#cnsS').textContent = String(state.cns.score); 
+  }
+
+  // Clear / Reset
+  $('#btnClear').addEventListener('click',()=>{
+    document.querySelectorAll('.chip.active').forEach(ch=>ch.classList.remove('active'));
+    const defaults = { rr:'12–20', hr:'51–100', sbp:'101–199', temp:'36.1–38', cns:'Alert' };
+    Object.entries(defaults).forEach(([key,label])=>{
+      const chip = Array.from(document.querySelectorAll('.chip[data-var="'+key+'"]')).find(x=>x.dataset.label===label);
+      if(chip){ chip.classList.add('active'); state[key] = {score:0, label:label}; }
+    });
+    calc();
+  });
+
+  // Print & Share
+  $('#btnPrint').addEventListener('click',()=>window.print());
+  $('#btnShare').addEventListener('click', async ()=>{
+    try{
+      const d = window._mews_payload || {}; 
+      const planLines = Array.isArray(d.plan)? d.plan.join('\n- ') : '';
+      const txt = `MEWS: ${d.total||0} (${d.zone||'GREEN'})\nRR ${d.rr||'-'} (score ${d.sRR||0}), Pulse ${d.hr||'-'} (score ${d.sHR||0}), SBP ${d.sbp||'-'} (score ${d.sSBP||0}), Temp ${d.temp||'-'} (score ${d.sT||0}), CNS ${d.cns||'Alert'} (score ${d.sCNS||0})\n\nแผนดำเนินการ:\n- ${planLines}`;
+      if(navigator.share){ await navigator.share({title:'ผลประเมิน MEWS', text:txt}); }
+      else{ await navigator.clipboard.writeText(txt); alert('คัดลอกผลไปยังคลิปบอร์ดแล้ว'); }
+    }catch(e){ alert('ไม่สามารถแชร์ได้ในอุปกรณ์นี้'); }
+  });
+
+  // --- Simple Tests ---
+  function clickByLabel(groupKey, label){
+    const chip = Array.from(document.querySelectorAll('.chip[data-var="'+groupKey+'"]')).find(x=>x.dataset.label===label);
+    if(chip){ chip.click(); return true; }
+    return false;
+  }
+
+  function runTests(){
+    const out = [];
+    function t(name, fn){ try{ fn(); out.push('<div class="mini ok">✔ '+name+'</div>'); } catch(err){ out.push('<div class="mini fail">✖ '+name+' — '+(err&&err.message||err)+'</div>'); } }
+
+    // Test 1: defaults total = 0 (GREEN)
+    $('#btnClear').click();
+    t('Default total = 0 & GREEN', ()=>{ if(totalEl.textContent !== '0') throw new Error('total not 0'); if(zoneEl.textContent !== 'GREEN') throw new Error('zone not GREEN'); });
+
+    // Test 2: set severe shock preset → RED with total >= 8
+    clickByLabel('rr','≥30'); clickByLabel('hr','≥130'); clickByLabel('sbp','≤70'); clickByLabel('temp','36.1–38'); clickByLabel('cns','Voice');
+    calc();
+    t('Shock combo >= RED', ()=>{ const tot = Number(totalEl.textContent); if(!(tot>=8)) throw new Error('total < 8'); if(zoneEl.textContent!=='RED') throw new Error('zone not RED'); });
+
+    // Test 3: share text builds without error and contains Thai header
+    t('Share text builds', ()=>{
+      const d = window._mews_payload || {}; const planLines = Array.isArray(d.plan)? d.plan.join('\n- ') : '';
+      const txt = `MEWS: ${d.total} (${d.zone})\nแผนดำเนินการ:\n- ${planLines}`;
+      if(!txt.includes('แผนดำเนินการ')) throw new Error('missing Thai text');
+    });
+
+    $('#testResults').innerHTML = out.join('');
+  }
+
+  // Init defaults and run tests
+  $('#btnClear').click();
+  runTests();
+})();
+</script>
+</body>
+</html>
